@@ -364,7 +364,7 @@ async function route(ctx,path,data){
    if(!requireAdmin(actor))return fail('管理者ログインが必要です',401);
    const month=new URL(req.url).searchParams.get('month')||'';
    if(!validMonth(month))return fail('対象月が不正です');
-   return json({month,slots:await list(db,'SELECT s.id,s.starts_at,s.ends_at,s.mode,s.enabled,CASE WHEN EXISTS(SELECT 1 FROM booking_locks l WHERE l.block_start=substr(s.starts_at,1,16)) THEN 1 ELSE 0 END AS booked,CASE WHEN EXISTS(SELECT 1 FROM booking_requests r WHERE r.slot_id=s.id) THEN 1 ELSE 0 END AS has_request FROM booking_slots s WHERE s.starts_at>=? AND s.starts_at<? ORDER BY s.starts_at',month+'-01',monthOffsetForApi(month))});
+   return json({month,slots:await list(db,'SELECT s.id,s.starts_at,s.ends_at,s.mode,s.enabled,CASE WHEN EXISTS(SELECT 1 FROM booking_locks l WHERE l.block_start=substr(s.starts_at,1,16)) THEN 1 ELSE 0 END AS booked,CASE WHEN EXISTS(SELECT 1 FROM booking_requests r WHERE r.slot_id=s.id) OR EXISTS(SELECT 1 FROM booking_requests r JOIN booking_slots p ON p.id=r.slot_id WHERE r.status='pending' AND p.starts_at<=s.starts_at AND strftime('%Y-%m-%dT%H:%M',p.starts_at,'+'||COALESCE(r.duration_minutes,60)||' minutes')>s.starts_at) THEN 1 ELSE 0 END AS has_request FROM booking_slots s WHERE s.starts_at>=? AND s.starts_at<? ORDER BY s.starts_at',month+'-01',monthOffsetForApi(month))});
  }
  if(path==='admin/slots/month'&&method==='POST'){
    if(!requireAdmin(actor))return fail('操作権限がありません',403);
@@ -376,7 +376,7 @@ async function route(ctx,path,data){
      if(!validDay(day)||day.slice(0,7)!==month||!/^([01]\\d|2[0-3]):(00|30)$/.test(time)||!['－','○','△','×'].includes(state))return fail('予約枠の変更内容が不正です');
      const start=day+'T'+time,existing=await one(db,'SELECT id FROM booking_slots WHERE starts_at=? ORDER BY created_at DESC LIMIT 1',start);
      if(existing&&await one(db,'SELECT id FROM booking_requests WHERE slot_id=? LIMIT 1',existing.id))return fail('予約履歴がある枠は変更できません',409);
-     if(await one(db,`SELECT r.id FROM booking_requests r JOIN booking_slots s ON s.id=r.slot_id WHERE r.status='pending' AND s.starts_at<=? AND strftime('%Y-%m-%dT%H:%M',s.starts_at,'+'||COALESCE(r.duration_minutes,60)||' minutes')>? LIMIT 1`,start,start))return fail('承認待ち予約が含まれる時間帯は変更できません',409);
+     if(await one(db,`SELECT r.id FROM booking_requests r JOIN booking_slots s ON s.id=r.slot_id WHERE r.status='pending' AND s.starts_at<=? AND strftime('%Y-%m-%dT%H:%M',s.starts_at,'+'||COALESCE(r.duration_minutes,60)||' minutes')>? LIMIT 1`,start,start)){if(state==='－')continue;return fail('承認待ち予約が含まれる時間帯は変更できません',409);}
      if(existing&&await one(db,'SELECT booking_id FROM booking_locks WHERE block_start=?',start))return fail('予約済みの時間帯は変更できません',409);
      if(state==='－'){
        if(existing)actions.push(query(db,'DELETE FROM booking_slots WHERE id=? AND NOT EXISTS(SELECT 1 FROM booking_requests WHERE slot_id=?)',existing.id,existing.id));
