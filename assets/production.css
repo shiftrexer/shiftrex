@@ -648,3 +648,9 @@ form[data-form="manual-ticket"]>label input[type="date"]{-webkit-appearance:none
  -webkit-backdrop-filter:none;
 }
 .app:has(> .mast:not(.mast-member)) > .surface{padding-top:90px}
+
+
+/* Date headers in the monthly slot matrix are bulk-cycle controls. */
+.slot-matrix th .slot-day-button{display:flex;align-items:center;justify-content:center;width:100%;min-width:26px;height:27px;margin:0;padding:0;border:0;border-radius:6px;background:transparent;color:inherit;font:inherit;font-weight:800;line-height:1;cursor:pointer;-webkit-appearance:none;appearance:none}
+.slot-matrix th .slot-day-button:active{background:#3a424e;transform:scale(.94)}
+.slot-matrix th .slot-day-button:focus-visible{outline:2px solid #fff;outline-offset:1px}
