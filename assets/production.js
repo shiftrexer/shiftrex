@@ -1,7 +1,7 @@
 /* SHIFTREX production frontend; all data is fetched from authenticated Pages Functions. */
 (()=>{'use strict';
 const root=document.getElementById('app');const admin=document.body.dataset.app==='admin';
-const view={tab:'home',calendarMotion:'',busy:false,auth:null,data:null,error:'',success:'',challenge:'',totpSetup:null,invite:'',selectedDay:'',monthView:'',pendingId:'',modal:null,modalError:'',calendarMode:'month',bookingMenuId:'',slotMonth:'',slotMonthSlots:[],slotEdits:{}};
+const view={tab:'home',calendarMotion:'',busy:false,auth:null,data:null,error:'',success:'',challenge:'',totpSetup:null,invite:'',selectedDay:'',monthView:'',pendingId:'',modal:null,modalError:'',calendarMode:'month',bookingMenuId:'',bookingMenuPage:false,slotMonth:'',slotMonthSlots:[],slotEdits:{}};
 const h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=iso=>iso?String(iso).replace('T',' ').slice(0,16):'—';
 const d=iso=>iso?String(iso).slice(0,10):'—';
@@ -26,7 +26,7 @@ function content(html,subtitle=''){
  const memberAuthed=!admin&&!!view.auth?.authenticated;
  const refreshButton=view.auth?.authenticated?'<button type="button" class="refresh-button" data-action="refresh-now" aria-label="最新情報に更新" title="最新情報に更新"><span class="refresh-glyph" aria-hidden="true">↻</span><span>更新</span></button>':'';
  const bellButton='<button type="button" class="bell-button" data-action="view-notices" aria-label="お知らせを表示" title="お知らせ"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg></button>';
- const adminPageTitle=admin?(nav.find(([tab])=>tab===view.tab)?.[2]||'ダッシュボード'):'';
+ const adminPageTitle=admin?(view.tab==='booking'&&view.bookingMenuPage?'作成済 メニュー':(nav.find(([tab])=>tab===view.tab)?.[2]||'ダッシュボード')):'';
  const mastBody=memberAuthed?`<h1 class="mast-page-title">${h(nav.find(([tab])=>tab===view.tab)?.[2]||'ホーム')}</h1><div class="member-header-actions">${refreshButton}${bellButton}</div>`:admin&&view.auth?.authenticated?`<h1 class="mast-page-title">${h(view.tab==='home'?'ダッシュボード':adminPageTitle)}</h1>${refreshButton}`:`${refreshButton}<span class="secure-tag">${view.auth?.authenticated?'● 接続中':'● セキュア'}</span>`;
  const greeting=(!admin&&view.tab==='booking')?'':(subtitle?`<div class="eyebrow">${h(subtitle)}</div>`:'');
  root.innerHTML=`<div class="app"><header class="mast ${memberAuthed?'mast-member':''}">${mastBody}</header><main class="surface"><div class="greeting">${greeting}</div>${view.error?`<div class="alert alert-error" role="alert">${h(view.error)}</div>`:''}${view.success?`<div class="alert alert-good" role="status">${h(view.success)}</div>`:''}${html}${admin?'<footer class="foot">© SHIFTREX · CLOUD DATABASE</footer>':''}</main>${view.auth?.authenticated?`<div class="nav-shell"><div class="nav-shield" aria-hidden="true"></div><nav class="tabbar"><span class="tab-indicator" aria-hidden="true"></span>${nav.map(([id,ico,label])=>`<button class="tab ${view.tab===id?'active':''}" data-tab="${id}"><span class="tabicon">${ico}</span><span>${label}</span></button>`).join('')}</nav></div>`:''}${view.modal?`<div class="overlay"><div class="modal" role="dialog" aria-modal="true">${view.modalError?`<div class="alert alert-error" role="alert">${h(view.modalError)}</div>`:''}${view.modal}</div></div>`:''}</div>`;
@@ -172,12 +172,17 @@ function homeAdmin(){const s=view.data;let pending=s.requests.filter(r=>r.status
  block('最近の予約',s.requests.slice(0,8).map(r=>rRow(r.member_name,fmt(r.starts_at),stat(r.status))).join('')||'<div class="empty">予約なし</div>'),'管理者');}
 function bookingsAdmin(){
  const s=view.data,month=view.slotMonth||today().slice(0,7);
+ if(view.bookingMenuPage){
+  const savedMenus=(s.bookingMenus||[]).map(m=>'<button type="button" class="line-item" data-action="edit-booking-menu" data-id="'+h(m.id)+'"><span class="line-text"><strong>'+h(m.name)+'</strong><small>所要時間：'+Number(m.duration_minutes)+'分</small></span><span>›</span></button>').join('')||'<div class="empty">予約メニューはまだありません。</div>';
+  content(btn('戻る','back-booking-menus','ghost')+block('作成済 メニュー',savedMenus),'予約メニュー');
+  return;
+ }
  const days=view.slotMonth?Array.from({length:new Date(Number(month.slice(0,4)),Number(month.slice(5,7)),0).getDate()},(_,i)=>month+'-'+String(i+1).padStart(2,'0')):[];
  const slotMap=new Map((view.slotMonthSlots||[]).map(z=>[z.starts_at.slice(0,16),z]));
  const stateAt=(day,time)=>{const key=day+'|'+time;if(Object.prototype.hasOwnProperty.call(view.slotEdits||{},key))return view.slotEdits[key];const z=slotMap.get(day+'T'+time);return !z?'－':!z.enabled?'×':z.mode==='approval'?'△':'○';};
  let matrix='<div class="empty">「予約枠をまとめて作成」から対象月を選択してください。</div>';
  if(view.slotMonth){
-   let head='<thead><tr><th>時間</th>'+days.map(day=>'<th>'+Number(day.slice(-2))+'</th>').join('')+'</tr></thead>';
+   let head='<thead><tr><th>時間</th>'+days.map(day=>'<th><button type="button" class="slot-day-button" data-action="cycle-day" data-id="'+day+'" aria-label="'+day+'の全枠を一括変更">'+Number(day.slice(-2))+'</button></th>').join('')+'</tr></thead>';
    let body='';
    for(let i=0;i<48;i++){
      const time=String(Math.floor(i/2)).padStart(2,'0')+':'+(i%2?'30':'00');
@@ -191,7 +196,7 @@ function bookingsAdmin(){
  const requests=s.requests.length?s.requests.map(r=>rRow(r.member_name,fmt(r.starts_at)+' · '+(r.booking_menu_name||'予約')+' '+(r.duration_minutes||60)+'分',stat(r.status)+(r.status==='pending'?'<button class="button slim" data-action="approve" data-id="'+h(r.id)+'">承認</button><button class="button slim ghost" data-action="decline" data-id="'+h(r.id)+'">却下</button>':'')+(r.status==='confirmed'?'<button class="button slim ghost" data-action="cancel-booking" data-id="'+h(r.id)+'">キャンセル</button>':''))).join(''):'<div class="empty">まだ予約がありません。</div>';
  content(heading('予約管理','30分単位の予約枠と予約メニューを管理')+
  block('予約枠をまとめて作成','<p class="muted small">各30分枠をタップして「－ → ○ → △ → × → －」の順に設定します。</p>'+btn('予約枠をまとめて作成','create-month-slots','main')+matrix)+
- block('予約メニュー','<form data-form="booking-menu"><label>メニュー名<input name="name" placeholder="パーソナルトレーニング60分" required maxlength="100"></label><label>所要時間<select name="durationMinutes">'+Array.from({length:16},(_,i)=>(i+1)*30).map(n=>'<option value="'+n+'" '+(n===60?'selected':'')+'>'+n+'分</option>').join('')+'</select></label><button class="button main" type="submit">予約メニューを追加</button></form>'+bookingMenus)+
+ block('予約メニュー','<form data-form="booking-menu"><label>メニュー名<input name="name" placeholder="パーソナルトレーニング60分" required maxlength="100"></label><label>所要時間<select name="durationMinutes">'+Array.from({length:16},(_,i)=>(i+1)*30).map(n=>'<option value="'+n+'" '+(n===60?'selected':'')+'>'+n+'分</option>').join('')+'</select></label><button class="button main" type="submit">予約メニューを追加</button></form>'+btn('作成済 メニュー','show-booking-menus','ghost'))+
  block('月ごとに公開','<form data-form="publish" class="form-grid"><label>対象月<input type="month" name="month" value="'+today().slice(0,7)+'" required></label><button class="button main" type="submit">この月を公開</button></form>')+
  block('予約一覧',requests),'1対1の予約');
 }
@@ -290,6 +295,19 @@ async function mutate(path,data,msg){view.error='';view.success='';view.modalErr
 function modal(title,body,cancelLabel='閉じる'){view.modalError='';view.modal=`<h2>${h(title)}</h2>${body}<button class="button ghost" data-action="close">${h(cancelLabel)}</button>`;render();}
 async function action(name,id){
  if(name==='create-month-slots'){modal('予約枠をまとめて作成','<form data-form="slot-month"><label>何月の予約枠を作成しますか？<input type="month" name="month" value="'+today().slice(0,7)+'" required></label><button class="button main" type="submit">予約枠を表示</button></form>');return;}
+ if(name==='show-booking-menus'){view.bookingMenuPage=true;view.modal=null;render();window.scrollTo(0,0);return;}
+ if(name==='back-booking-menus'){view.bookingMenuPage=false;render();window.scrollTo(0,0);return;}
+ if(name==='cycle-day'){
+   const day=id,order=['－','○','△','×'];
+   const editable=Array.from({length:48},(_,i)=>String(Math.floor(i/2)).padStart(2,'0')+':'+(i%2?'30':'00')).map(time=>({key:day+'|'+time,slot:(view.slotMonthSlots||[]).find(z=>z.starts_at.slice(0,16)===day+'T'+time)})).filter(x=>!(x.slot&&(x.slot.booked||x.slot.has_request)));
+   if(!editable.length)return notice('この日は変更できる予約枠がありません',true);
+   const states=editable.map(x=>Object.prototype.hasOwnProperty.call(view.slotEdits||{},x.key)?view.slotEdits[x.key]:!x.slot?'－':!x.slot.enabled?'×':x.slot.mode==='approval'?'△':'○');
+   const next=states.every(state=>state===states[0])?order[(order.indexOf(states[0])+1)%order.length]:'○';
+   view.slotEdits=view.slotEdits||{};const classes={'－':'unset','○':'instant','△':'approval','×':'closed'};
+   for(const item of editable){view.slotEdits[item.key]=next;const cell=Array.from(root.querySelectorAll('[data-action="cycle-slot"]')).find(x=>x.dataset.id===item.key);if(cell){cell.dataset.state=next;cell.textContent=next;cell.className='slot-cell state-'+classes[next];}}
+   const save=root.querySelector('[data-action="save-month-slots"]');if(save){save.disabled=false;save.textContent='変更を保存（'+Object.keys(view.slotEdits).length+'件）';}
+   return;
+ }
  if(name==='cycle-slot'){
    const button=Array.from(root.querySelectorAll('[data-action="cycle-slot"]')).find(x=>x.dataset.id===id);if(!button)return;
    const order=['－','○','△','×'],next=order[(order.indexOf(button.dataset.state)+1)%order.length],classes={'－':'unset','○':'instant','△':'approval','×':'closed'};
