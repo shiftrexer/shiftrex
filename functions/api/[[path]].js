@@ -346,6 +346,20 @@ async function route(ctx,path,data){
    if(start.slice(0,10)<jstDay())return fail('過去の日付は登録できません');
    const id=uid();await db.batch([query(db,`INSERT INTO booking_slots(id,starts_at,ends_at,mode,enabled,created_at,updated_at) VALUES(?,?,?,?,1,?,?)`,id,start,ends,mode,now(),now()),audit(db,actor,'create_slot','slot',id)]);return json({ok:true,id});
  }
+ if(path==='admin/business-hours'&&method==='GET'){
+   if(!requireAdmin(actor))return fail('管理者ログインが必要です',401);
+   const row=await one(db,"SELECT value_json FROM system_settings WHERE key='business_hours'");
+   let businessHours=null;try{businessHours=row?JSON.parse(row.value_json):null;}catch(_){businessHours=null;}
+   return json({businessHours});
+ }
+ if(path==='admin/business-hours'&&method==='POST'){
+   if(!requireAdmin(actor))return fail('操作権限がありません',403);
+   const opensAt=field(data.opensAt,5),closesAt=field(data.closesAt,5),validTime=t=>/^(?:[01]\d|2[0-3]):(?:00|30)$/.test(t);
+   if(!validTime(opensAt)||!validTime(closesAt)||opensAt>=closesAt)return fail('営業時間は30分単位で、開始時間より終了時間を後に設定してください');
+   const value=JSON.stringify({opensAt,closesAt});
+   await db.batch([query(db,"INSERT INTO system_settings(key,value_json,updated_at) VALUES('business_hours',?,?) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at",value,now()),audit(db,actor,'update_business_hours','setting','business_hours',{opensAt,closesAt})]);
+   return json({ok:true,businessHours:{opensAt,closesAt}});
+ }
  if(path==='admin/slots/month'&&method==='GET'){
    if(!requireAdmin(actor))return fail('管理者ログインが必要です',401);
    const month=new URL(req.url).searchParams.get('month')||'';
