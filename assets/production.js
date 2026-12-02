@@ -1,7 +1,7 @@
 /* SHIFTREX production frontend; all data is fetched from authenticated Pages Functions. */
 (()=>{'use strict';
 const root=document.getElementById('app');const admin=document.body.dataset.app==='admin';
-const view={tab:'home',calendarMotion:'',busy:false,auth:null,data:null,error:'',success:'',challenge:'',totpSetup:null,invite:'',selectedDay:'',monthView:'',pendingId:'',modal:null,modalError:'',calendarMode:'month',bookingMenuId:'',bookingMenuPage:false,slotMonth:'',slotMonthSlots:[],slotEdits:{}};
+const view={tab:'home',calendarMotion:'',busy:false,auth:null,data:null,error:'',success:'',challenge:'',totpSetup:null,invite:'',selectedDay:'',monthView:'',pendingId:'',modal:null,modalError:'',calendarMode:'month',bookingMenuId:'',bookingMenuPage:false,slotPage:false,businessHours:null,slotMonth:'',slotMonthSlots:[],slotEdits:{}};
 const h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=iso=>iso?String(iso).replace('T',' ').slice(0,16):'—';
 const d=iso=>iso?String(iso).slice(0,10):'—';
@@ -26,7 +26,7 @@ function content(html,subtitle=''){
  const memberAuthed=!admin&&!!view.auth?.authenticated;
  const refreshButton=view.auth?.authenticated?'<button type="button" class="refresh-button" data-action="refresh-now" aria-label="最新情報に更新" title="最新情報に更新"><span class="refresh-glyph" aria-hidden="true">↻</span><span>更新</span></button>':'';
  const bellButton='<button type="button" class="bell-button" data-action="view-notices" aria-label="お知らせを表示" title="お知らせ"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg></button>';
- const adminPageTitle=admin?(view.tab==='booking'&&view.bookingMenuPage?'作成済 メニュー':(nav.find(([tab])=>tab===view.tab)?.[2]||'ダッシュボード')):'';
+ const adminPageTitle=admin?(view.tab==='booking'&&view.slotPage?'予約枠をまとめて作成':(view.tab==='booking'&&view.bookingMenuPage?'作成済 メニュー':(nav.find(([tab])=>tab===view.tab)?.[2]||'ダッシュボード'))) : '';
  const mastBody=memberAuthed?`<h1 class="mast-page-title">${h(nav.find(([tab])=>tab===view.tab)?.[2]||'ホーム')}</h1><div class="member-header-actions">${refreshButton}${bellButton}</div>`:admin&&view.auth?.authenticated?`<h1 class="mast-page-title">${h(view.tab==='home'?'ダッシュボード':adminPageTitle)}</h1>${refreshButton}`:`${refreshButton}<span class="secure-tag">${view.auth?.authenticated?'● 接続中':'● セキュア'}</span>`;
  const greeting=(!admin&&view.tab==='booking')?'':(subtitle?`<div class="eyebrow">${h(subtitle)}</div>`:'');
  root.innerHTML=`<div class="app"><header class="mast ${memberAuthed?'mast-member':''}">${mastBody}</header><main class="surface"><div class="greeting">${greeting}</div>${view.error?`<div class="alert alert-error" role="alert">${h(view.error)}</div>`:''}${view.success?`<div class="alert alert-good" role="status">${h(view.success)}</div>`:''}${html}${admin?'<footer class="foot">© SHIFTREX · CLOUD DATABASE</footer>':''}</main>${view.auth?.authenticated?`<div class="nav-shell"><div class="nav-shield" aria-hidden="true"></div><nav class="tabbar"><span class="tab-indicator" aria-hidden="true"></span>${nav.map(([id,ico,label])=>`<button class="tab ${view.tab===id?'active':''}" data-tab="${id}"><span class="tabicon">${ico}</span><span>${label}</span></button>`).join('')}</nav></div>`:''}${view.modal?`<div class="overlay"><div class="modal" role="dialog" aria-modal="true">${view.modalError?`<div class="alert alert-error" role="alert">${h(view.modalError)}</div>`:''}${view.modal}</div></div>`:''}</div>`;
@@ -194,8 +194,16 @@ function bookingsAdmin(){
  }
  const bookingMenus=(s.bookingMenus||[]).map(m=>'<button type="button" class="line-item" data-action="edit-booking-menu" data-id="'+h(m.id)+'"><span class="line-text"><strong>'+h(m.name)+'</strong><small>所要時間：'+Number(m.duration_minutes)+'分</small></span><span>›</span></button>').join('')||'<div class="empty">予約メニューはまだありません。</div>';
  const requests=s.requests.length?s.requests.map(r=>rRow(r.member_name,fmt(r.starts_at)+' · '+(r.booking_menu_name||'予約')+' '+(r.duration_minutes||60)+'分',stat(r.status)+(r.status==='pending'?'<button class="button slim" data-action="approve" data-id="'+h(r.id)+'">承認</button><button class="button slim ghost" data-action="decline" data-id="'+h(r.id)+'">却下</button>':'')+(r.status==='confirmed'?'<button class="button slim ghost" data-action="cancel-booking" data-id="'+h(r.id)+'">キャンセル</button>':''))).join(''):'<div class="empty">まだ予約がありません。</div>';
+ if(view.slotPage){
+   const hours=view.businessHours||{opensAt:'',closesAt:''};
+   content(btn('戻る','back-slot-page','ghost')+
+     block('営業時間','<p class="muted small">毎日共通の営業時間を設定します。営業時間外は自動で「－」になります。</p><form data-form="business-hours"><label>営業開始時間<input type="time" name="opensAt" value="'+h(hours.opensAt||'')+'" step="1800" required></label><label>営業終了時間<input type="time" name="closesAt" value="'+h(hours.closesAt||'')+'" step="1800" required></label><button class="button main" type="submit">営業時間を保存</button></form>')+
+     block('対象月','<form data-form="slot-month"><label>何月の予約枠を作成しますか？<input type="month" name="month" value="'+month+'" required></label><button class="button main" type="submit">予約枠を表示</button></form>')+
+     (view.slotMonth?block('予約枠の設定','<p class="muted small">各30分枠を「－ → ○ → △ → × → －」の順に変更できます。日付を押すと、その日の全枠を一括変更できます。</p>'+matrix):''),'予約枠をまとめて作成');
+   return;
+ }
  content(heading('予約管理','30分単位の予約枠と予約メニューを管理')+
- block('予約枠をまとめて作成','<p class="muted small">各30分枠をタップして「－ → ○ → △ → × → －」の順に設定します。</p>'+btn('予約枠をまとめて作成','create-month-slots','main')+matrix)+
+ block('予約枠をまとめて作成','<p class="muted small">営業時間を設定し、専用ページで月ごとの予約枠を作成します。</p>'+btn('予約枠をまとめて作成','create-month-slots','main'))+
  block('予約メニュー','<form data-form="booking-menu"><label>メニュー名<input name="name" placeholder="パーソナルトレーニング60分" required maxlength="100"></label><label>所要時間<select name="durationMinutes">'+Array.from({length:16},(_,i)=>(i+1)*30).map(n=>'<option value="'+n+'" '+(n===60?'selected':'')+'>'+n+'分</option>').join('')+'</select></label><button class="button main" type="submit">予約メニューを追加</button></form>'+btn('作成済 メニュー','show-booking-menus','ghost'))+
  block('月ごとに公開','<form data-form="publish" class="form-grid"><label>対象月<input type="month" name="month" value="'+today().slice(0,7)+'" required></label><button class="button main" type="submit">この月を公開</button></form>')+
  block('予約一覧',requests),'1対1の予約');
@@ -294,7 +302,8 @@ document.addEventListener('focusout',()=>{setTimeout(liveApplyPending,0);});
 async function mutate(path,data,msg){view.error='';view.success='';view.modalError='';try{await api(path,data);view.modal=null;await load();if(msg)notice(msg);}catch(e){if(view.modal){view.modalError=errText(e);render();}else notice(errText(e),true);}}
 function modal(title,body,cancelLabel='閉じる'){view.modalError='';view.modal=`<h2>${h(title)}</h2>${body}<button class="button ghost" data-action="close">${h(cancelLabel)}</button>`;render();}
 async function action(name,id){
- if(name==='create-month-slots'){modal('予約枠をまとめて作成','<form data-form="slot-month"><label>何月の予約枠を作成しますか？<input type="month" name="month" value="'+today().slice(0,7)+'" required></label><button class="button main" type="submit">予約枠を表示</button></form>');return;}
+ if(name==='create-month-slots'){try{view.businessHours=(await api('admin/business-hours')).businessHours||null;view.slotPage=true;view.slotMonth='';view.slotMonthSlots=[];view.slotEdits={};view.modal=null;render();window.scrollTo(0,0);}catch(e){notice(errText(e),true);}return;}
+ if(name==='back-slot-page'){view.slotPage=false;view.slotMonth='';view.slotEdits={};render();window.scrollTo(0,0);return;}
  if(name==='show-booking-menus'){view.bookingMenuPage=true;view.modal=null;render();window.scrollTo(0,0);return;}
  if(name==='back-booking-menus'){view.bookingMenuPage=false;render();window.scrollTo(0,0);return;}
  if(name==='cycle-day'){
@@ -411,9 +420,13 @@ async function submit(form){const data=Object.fromEntries(new FormData(form));co
  if(name==='body-record'){await mutate('member/records',{recordDate:data.recordDate,weightKg:Number(data.weightKg),bodyFatPct:Number(data.bodyFatPct)},'記録を保存しました');return;}
  if(name==='record-edit'){await mutate('member/records/update',{recordId:data.recordId,recordDate:data.recordDate,weightKg:Number(data.weightKg),bodyFatPct:Number(data.bodyFatPct)},'記録を修正しました');return;}
  if(name==='member'){await mutate('admin/members',data,'会員を登録しました');return;}if(name==='member-edit'){await mutate('admin/members',{id:data.memberId,name:data.name,kana:data.kana,phone:data.phone,email:data.email,joinedOn:data.joinedOn,status:data.status,leaveOn:data.leaveOn},'会員様情報を変更しました');return;}
+ if(name==='business-hours'){
+   try{const result=await api('admin/business-hours',{opensAt:data.opensAt,closesAt:data.closesAt});view.businessHours=result.businessHours;view.slotMonth='';view.slotMonthSlots=[];view.slotEdits={};notice('営業時間を保存しました。対象月を選択してください');}catch(e){notice(errText(e),true);}return;
+ }
  if(name==='slot-month'){
    const month=data.month;if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))return notice('対象月を確認してください',true);
-   try{const result=await api('admin/slots/month?month='+encodeURIComponent(month));view.slotMonth=month;view.slotMonthSlots=result.slots;view.slotEdits={};view.modal=null;render();}catch(e){notice(errText(e),true);}return;
+   if(!view.businessHours?.opensAt||!view.businessHours?.closesAt)return notice('先に営業時間を保存してください',true);
+   try{const result=await api('admin/slots/month?month='+encodeURIComponent(month));view.slotMonth=month;view.slotMonthSlots=result.slots;view.slotEdits={};const open=view.businessHours.opensAt,close=view.businessHours.closesAt;const locked=new Set(result.slots.filter(z=>z.booked||z.has_request).map(z=>z.starts_at.slice(0,16)));const daysInMonth=new Date(Number(month.slice(0,4)),Number(month.slice(5,7)),0).getDate();for(let dayNum=1;dayNum<=daysInMonth;dayNum++){const day=month+'-'+String(dayNum).padStart(2,'0');for(let i=0;i<48;i++){const time=String(Math.floor(i/2)).padStart(2,'0')+':'+(i%2?'30':'00');if((time<open||time>=close)&&!locked.has(day+'T'+time))view.slotEdits[day+'|'+time]='－';}}view.modal=null;render();window.scrollTo(0,0);}catch(e){notice(errText(e),true);}return;
  }
  if(name==='booking-menu'||name==='booking-menu-edit'){await mutate('admin/booking-menus',{id:data.menuId||undefined,name:data.name,durationMinutes:Number(data.durationMinutes)},name==='booking-menu'?'予約メニューを追加しました':'予約メニューを変更しました');return;}
  if(name==='slot'){await mutate('admin/slots',data,'予約枠を登録しました');return;}
